@@ -18,15 +18,7 @@ public final class BulkDataHandler {
 
     public static void handle(BulkEntityDataPayload payload) {
         var mc = Minecraft.getInstance();
-        var buf = payload.data();
-        // payload.data() is a standalone pooled copy we own (BulkEntityDataPayload.read);
-        // release it after decoding to avoid leaking direct memory.
-        BoneEntry[] entries;
-        try {
-            entries = decode(buf);
-        } finally {
-            buf.release();
-        }
+        var entries = decode(payload.data());
         mc.execute(() -> apply(mc.level, entries));
     }
 
