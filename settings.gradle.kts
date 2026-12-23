@@ -24,9 +24,9 @@ stonecutter {
 
         // One jar per era per loader, built against the latest patch of each line.
         fabric("1.21.x", "1.21.11")
-        fabric("26.x", "26.3")
+        fabric("26.x", "26.4.1")
         neoforge("1.21.x", "1.21.11")
-        neoforge("26.x", "26.3")
+        neoforge("26.x", "26.4.1")
 
         vcsVersion = "26.x-fabric"
     }
