@@ -151,12 +151,13 @@ public final class BulkDataHandler {
     }
 
     private static Quaternionf readHalfQuaternionf(FriendlyByteBuf buf) {
+        // Half-float truncation shortens the quaternion, and a non-unit rotation also scales the bone.
         return new Quaternionf(
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort())
-        );
+        ).normalize();
     }
 
     private static boolean hasBit(byte bitmask, int bit) {
