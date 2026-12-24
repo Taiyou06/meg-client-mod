@@ -2,10 +2,10 @@
 mod.id = "megclientmod"
 mod.name = "MEG Client Mod"
 mod.group = "net.gensokyoreimagined"
-mod.version = "1.2.0"
+mod.version = "1.3.0"
 
 deps.fabric_loader = "0.19.5"
-loomx.loom_version = "1.18.1"
+loomx.loom_version = "1.20.2"
 
 # One jar covers the whole 1.21.x line on Fabric (stable intermediary names). NeoForge runs on
 # Mojang official names, which renamed a class at 1.21.11, so its build targets the latest 1.21.x.
@@ -21,16 +21,16 @@ deps.fabric_api = "0.141.6+1.21.11"
 mod.mc_compat = "[1.21.11, 26)"
 deps.neo_loader = "21.11.45"
 
-# 26.x: shared networking signatures and Display metadata layout through 26.3.
+# 26.x: shared networking signatures and Display metadata layout through 26.4.1.
 ["26.x"]
 mod.mc_label = "26.x"
-mod.mc_releases = ["26.1", "26.1.1", "26.1.2", "26.2", "26.3"]
+mod.mc_releases = ["26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"]
 
 [fabric."26.x"]
 mod.mc_compat = ">=26.1"
-deps.fabric_api = "0.160.5+26.3"
+deps.fabric_api = "0.170.1+26.4.1"
 
 [neoforge."26.x"]
 mod.mc_compat = "[26.1,)"
-# Official 26.3 release; NeoForge has not published a stable 26.3 build yet.
-deps.neo_loader = "26.3.0.0-beta"
+# NeoForge has not published a stable 26.4.1 build yet.
+deps.neo_loader = "26.4.1.5-beta"
