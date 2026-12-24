@@ -1,5 +1,6 @@
 package net.gensokyoreimagined.megClientMod.network;
 
+import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -29,7 +30,10 @@ public record BulkEntityDataPayload(FriendlyByteBuf data) implements CustomPacke
     }
 
     private static BulkEntityDataPayload read(FriendlyByteBuf buf) {
-        return new BulkEntityDataPayload(new FriendlyByteBuf(buf.readBytes(buf.readableBytes())));
+        // Heap copy: a payload dropped before reaching the handler (e.g. on disconnect) is simply GC'd.
+        byte[] bytes = new byte[buf.readableBytes()];
+        buf.readBytes(bytes);
+        return new BulkEntityDataPayload(new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes)));
     }
 
     @Override

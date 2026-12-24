@@ -11,6 +11,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public final class BulkDataHandler {
 
@@ -18,19 +19,11 @@ public final class BulkDataHandler {
 
     public static void handle(BulkEntityDataPayload payload) {
         var mc = Minecraft.getInstance();
-        var buf = payload.data();
-        // payload.data() is a standalone pooled copy we own (BulkEntityDataPayload.read);
-        // release it after decoding to avoid leaking direct memory.
-        BoneEntry[] entries;
-        try {
-            entries = decode(buf);
-        } finally {
-            buf.release();
-        }
+        var entries = decode(payload.data());
         mc.execute(() -> apply(mc.level, entries));
     }
 
-    private record BoneEntry(int entityId, byte bitmask, Object[] fields) {}
+    private record BoneEntry(int entityId, List<SynchedEntityData.DataValue<?>> dataValues) {}
 
     private static BoneEntry[] decode(FriendlyByteBuf buf) {
         byte packetType = buf.readByte();
@@ -45,34 +38,40 @@ public final class BulkDataHandler {
         for (int i = 0; i < count; i++) {
             int entityId = buf.readVarInt();
             byte bitmask = buf.readByte();
-            var fields = new Object[8];
+            var dataValues = new ArrayList<SynchedEntityData.DataValue<?>>();
 
+            if ((bitmask & 0x0F) != 0) {
+                dataValues.add(DisplayFields.interpolationDelay(0));
+            }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_TRANSLATION)) {
-                fields[BulkEntityDataPayload.FIELD_TRANSLATION] = readHalfVector3f(buf);
+                dataValues.add(DisplayFields.translation(readHalfVector3f(buf)));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_LEFT_ROTATION)) {
-                fields[BulkEntityDataPayload.FIELD_LEFT_ROTATION] = readHalfQuaternionf(buf);
+                dataValues.add(DisplayFields.leftRotation(readHalfQuaternionf(buf)));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_SCALE)) {
-                fields[BulkEntityDataPayload.FIELD_SCALE] = readHalfVector3f(buf);
+                dataValues.add(DisplayFields.scale(readHalfVector3f(buf)));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_RIGHT_ROTATION)) {
-                fields[BulkEntityDataPayload.FIELD_RIGHT_ROTATION] = readHalfQuaternionf(buf);
+                dataValues.add(DisplayFields.rightRotation(readHalfQuaternionf(buf)));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_TRANSFORM_DURATION)) {
-                fields[BulkEntityDataPayload.FIELD_TRANSFORM_DURATION] = buf.readVarInt();
+                dataValues.add(DisplayFields.transformDuration(buf.readVarInt()));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_GLOW_DATA)) {
-                fields[BulkEntityDataPayload.FIELD_GLOW_DATA] = new GlowData(buf.readByte(), buf.readInt());
+                dataValues.add(DisplayFields.sharedData(buf.readByte()));
+                dataValues.add(DisplayFields.glowColor(buf.readInt()));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_BRIGHTNESS)) {
-                fields[BulkEntityDataPayload.FIELD_BRIGHTNESS] = buf.readInt();
+                dataValues.add(DisplayFields.brightness(buf.readInt()));
             }
             if (hasBit(bitmask, BulkEntityDataPayload.FIELD_RENDER_DATA)) {
-                fields[BulkEntityDataPayload.FIELD_RENDER_DATA] = new RenderData(buf.readByte(), buf.readFloat(), buf.readByte());
+                dataValues.add(DisplayFields.billboard(buf.readByte()));
+                dataValues.add(DisplayFields.viewRange(buf.readFloat()));
+                dataValues.add(DisplayFields.displayType(buf.readByte()));
             }
 
-            entries[i] = new BoneEntry(entityId, bitmask, fields);
+            entries[i] = new BoneEntry(entityId, dataValues);
         }
 
         return entries;
@@ -82,49 +81,11 @@ public final class BulkDataHandler {
         if (level == null) return;
 
         for (var entry : entries) {
+            if (entry.dataValues.isEmpty()) continue;
+
             Entity entity = level.getEntity(entry.entityId);
-            if (!(entity instanceof Display)) continue;
-
-            var dataValues = new ArrayList<SynchedEntityData.DataValue<?>>();
-            byte bitmask = entry.bitmask;
-            boolean hasTransform = (bitmask & 0x0F) != 0;
-
-            if (hasTransform) {
-                dataValues.add(DisplayFields.interpolationDelay(0));
-            }
-
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_TRANSLATION)) {
-                dataValues.add(DisplayFields.translation((Vector3f) entry.fields[BulkEntityDataPayload.FIELD_TRANSLATION]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_LEFT_ROTATION)) {
-                dataValues.add(DisplayFields.leftRotation((Quaternionf) entry.fields[BulkEntityDataPayload.FIELD_LEFT_ROTATION]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_SCALE)) {
-                dataValues.add(DisplayFields.scale((Vector3f) entry.fields[BulkEntityDataPayload.FIELD_SCALE]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_RIGHT_ROTATION)) {
-                dataValues.add(DisplayFields.rightRotation((Quaternionf) entry.fields[BulkEntityDataPayload.FIELD_RIGHT_ROTATION]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_TRANSFORM_DURATION)) {
-                dataValues.add(DisplayFields.transformDuration((int) entry.fields[BulkEntityDataPayload.FIELD_TRANSFORM_DURATION]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_GLOW_DATA)) {
-                var glow = (GlowData) entry.fields[BulkEntityDataPayload.FIELD_GLOW_DATA];
-                dataValues.add(DisplayFields.sharedData(glow.sharedData()));
-                dataValues.add(DisplayFields.glowColor(glow.glowColor()));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_BRIGHTNESS)) {
-                dataValues.add(DisplayFields.brightness((int) entry.fields[BulkEntityDataPayload.FIELD_BRIGHTNESS]));
-            }
-            if (hasBit(bitmask, BulkEntityDataPayload.FIELD_RENDER_DATA)) {
-                var render = (RenderData) entry.fields[BulkEntityDataPayload.FIELD_RENDER_DATA];
-                dataValues.add(DisplayFields.billboard(render.billboard()));
-                dataValues.add(DisplayFields.viewRange(render.viewRange()));
-                dataValues.add(DisplayFields.displayType(render.displayType()));
-            }
-
-            if (!dataValues.isEmpty()) {
-                entity.getEntityData().assignValues(dataValues);
+            if (entity instanceof Display) {
+                entity.getEntityData().assignValues(entry.dataValues);
             }
         }
     }
@@ -159,18 +120,16 @@ public final class BulkDataHandler {
     }
 
     private static Quaternionf readHalfQuaternionf(FriendlyByteBuf buf) {
+        // Half-float truncation shortens the quaternion, and a non-unit rotation also scales the bone.
         return new Quaternionf(
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort()),
                 halfToFloat(buf.readShort())
-        );
+        ).normalize();
     }
 
     private static boolean hasBit(byte bitmask, int bit) {
         return (bitmask & (1 << bit)) != 0;
     }
-
-    private record GlowData(byte sharedData, int glowColor) {}
-    private record RenderData(byte billboard, float viewRange, byte displayType) {}
 }
